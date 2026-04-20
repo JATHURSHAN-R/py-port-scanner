@@ -1,6 +1,6 @@
 # py-port-scanner
 
-A multi-threaded TCP port scanner built from raw sockets in Python — detects open ports, grabs service banners, and exports results to JSON and HTML.
+A multi-threaded TCP port scanner built from raw sockets in Python detects open ports, grabs service banners, and exports results to JSON and HTML.
 
 Written from scratch without relying on Nmap or third-party scanning libraries, to demonstrate low-level socket programming and concurrent I/O.
 
@@ -97,7 +97,7 @@ port-scanner/
 ## How it works
 
 1. For each port, a worker thread attempts a TCP connection using Python's `socket` module with a configurable timeout.
-2. If the TCP three-way handshake completes, the port is marked open.
+2. If the TCP three way handshake completes, the port is marked open.
 3. For services that speak first (SSH, FTP, SMTP), the scanner reads the initial greeting. For services that expect a client probe (HTTP), it sends a `HEAD` request and reads the response.
 4. `ThreadPoolExecutor` manages concurrency, bounded to prevent file-descriptor exhaustion.
 5. Results are collected in the main thread and written to timestamped JSON and HTML files.
@@ -119,7 +119,7 @@ Do not scan networks you do not own.
 ## Requirements
 
 - Python 3.10+
-- Standard library only — no external dependencies
+- Standard library only no external dependencies
 
 ## License
 
@@ -127,4 +127,4 @@ MIT — see [LICENSE](LICENSE) file.
 
 ## Author
 
-Jathurshan Rasathurai — Cybersecurity Internship Portfolio, Project 1 of 10.
+Jathurshan Rasathurai  Cybersecurity Internship Portfolio, Project 1 of 10.
