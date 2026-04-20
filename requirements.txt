@@ -1,0 +1,2 @@
+# Python 3.10+ standard library only — no external dependencies required.
+# Future optional enhancements: jinja2 (HTML templates), colorama (colored output)
