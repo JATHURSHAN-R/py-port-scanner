@@ -20,7 +20,7 @@ Written from scratch without relying on Nmap or third-party scanning libraries, 
 ## Quick start
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/py-port-scanner.git
+git clone https://github.com/JATHURSHAN-R/py-port-scanner.git
 cd py-port-scanner
 python3 -m venv venv
 source venv/bin/activate
@@ -59,6 +59,7 @@ python scanner.py --target 10.0.0.5 --ports 1-10000 --timeout 0.5
 ## Example output
 
 ### Terminal
+```
 
 Scanning 127.0.0.1 ports 1-10000...
 
