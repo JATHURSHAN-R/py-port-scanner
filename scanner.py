@@ -3,6 +3,8 @@ import socket
 import json
 import time
 import html
+import argparse
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -36,22 +38,19 @@ def check_port(host, port, timeout=1.0):
         banner = grab_banner(s, port)
         return (port, True, banner)
 
-def scan(host, port_range, max_workers=100, timeout=1.0):
+def scan(host, ports, max_workers=100, timeout=1.0):
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        futures = [pool.submit(check_port, host, port, timeout)
-                   for port in port_range]
+        futures = [pool.submit(check_port, host, port, timeout) for port in ports]
         results = [f.result() for f in futures]
     return [(port, banner) for port, is_open, banner in results if is_open]
 
 # --- Reporters ----------------------------------------------------------------
 
 def save_json(results, path):
-    """Write results dict to a JSON file."""
     with open(path, "w") as f:
         json.dump(results, f, indent=2)
 
 def save_html(results, path):
-    """Write results dict to a simple, clean HTML report."""
     rows = ""
     for entry in results["open_ports"]:
         port = entry["port"]
@@ -74,12 +73,10 @@ def save_html(results, path):
   .meta {{ background: #f4f4f4; padding: 1em; border-radius: 6px; font-size: 0.9em; }}
   .meta strong {{ display: inline-block; min-width: 140px; }}
   table {{ width: 100%; border-collapse: collapse; margin-top: 1em; }}
-  th, td {{ text-align: left; padding: 0.6em; border-bottom: 1px solid #ddd;
-           vertical-align: top; }}
+  th, td {{ text-align: left; padding: 0.6em; border-bottom: 1px solid #ddd; vertical-align: top; }}
   th {{ background: #0a5; color: white; }}
   td.port {{ font-weight: bold; width: 80px; color: #0a5; font-family: monospace; }}
-  td.banner pre {{ margin: 0; font-size: 0.85em; white-space: pre-wrap;
-                   word-break: break-word; }}
+  td.banner pre {{ margin: 0; font-size: 0.85em; white-space: pre-wrap; word-break: break-word; }}
   .empty {{ color: #888; font-style: italic; padding: 1em; text-align: center; }}
 </style>
 </head>
@@ -103,36 +100,77 @@ def save_html(results, path):
     with open(path, "w") as f:
         f.write(content)
 
+# --- CLI helpers --------------------------------------------------------------
+
+def parse_ports(spec):
+    """Turn a CLI spec like '1-1000', '22,80,443', or '22,80,8000-8100' into a list."""
+    ports = []
+    for part in spec.split(","):
+        part = part.strip()
+        if "-" in part:
+            start, end = part.split("-", 1)
+            ports.extend(range(int(start), int(end) + 1))
+        else:
+            ports.append(int(part))
+    for p in ports:
+        if not 0 < p < 65536:
+            raise ValueError(f"Port {p} is out of range (1-65535)")
+    return ports
+
+def build_arg_parser():
+    parser = argparse.ArgumentParser(
+        prog="scanner.py",
+        description="Multi-threaded TCP port scanner with banner grabbing.",
+        epilog="Example: python scanner.py --target 127.0.0.1 --ports 1-1000",
+    )
+    parser.add_argument("--target", required=True,
+                        help="IP address or hostname to scan")
+    parser.add_argument("--ports", default="1-1000",
+                        help="Ports to scan. e.g. '1-1000', '22,80,443', "
+                             "or '22,80,8000-8100' (default: 1-1000)")
+    parser.add_argument("--timeout", type=float, default=1.0,
+                        help="Per-port connect/read timeout in seconds (default: 1.0)")
+    parser.add_argument("--workers", type=int, default=100,
+                        help="Number of threads in the pool (default: 100, max sensible: ~500)")
+    parser.add_argument("--output-dir", default="results",
+                        help="Where to save JSON/HTML reports (default: results/)")
+    return parser
+
 # --- Main ---------------------------------------------------------------------
 
-if __name__ == "__main__":
-    host = "127.0.0.1"
-    port_range = range(1, 10001)
+def main():
+    args = build_arg_parser().parse_args()
 
-    print(f"Scanning {host} ports {port_range.start}-{port_range.stop - 1}...")
+    # Parse ports with friendly error if the spec is malformed
+    try:
+        ports = parse_ports(args.ports)
+    except ValueError as e:
+        print(f"Error parsing --ports: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    print(f"Scanning {args.target} ({len(ports)} ports, {args.workers} workers, "
+          f"{args.timeout}s timeout)...")
     start = time.time()
-    open_ports = scan(host, port_range)
+    open_ports = scan(args.target, ports,
+                      max_workers=args.workers, timeout=args.timeout)
     elapsed = time.time() - start
 
-    # Build the unified results dict — both reporters consume this
     results = {
-        "target": host,
+        "target": args.target,
         "scanned_at": datetime.now().isoformat(timespec="seconds"),
         "duration_seconds": round(elapsed, 2),
-        "port_range": f"{port_range.start}-{port_range.stop - 1}",
+        "port_range": args.ports,
         "open_ports": [{"port": p, "banner": b} for p, b in open_ports],
     }
 
-    # Make results/ directory and write both files with timestamped names
-    Path("results").mkdir(exist_ok=True)
+    output_dir = Path(args.output_dir)
+    output_dir.mkdir(exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    json_path = Path("results") / f"scan_{timestamp}.json"
-    html_path = Path("results") / f"scan_{timestamp}.html"
-
+    json_path = output_dir / f"scan_{timestamp}.json"
+    html_path = output_dir / f"scan_{timestamp}.html"
     save_json(results, json_path)
     save_html(results, html_path)
 
-    # Terminal summary (as before)
     print(f"\nDone in {elapsed:.2f} seconds.")
     print(f"Found {len(open_ports)} open port(s):")
     for port, banner in open_ports:
@@ -142,3 +180,6 @@ if __name__ == "__main__":
     print(f"\nReports saved:")
     print(f"  JSON: {json_path}")
     print(f"  HTML: {html_path}")
+
+if __name__ == "__main__":
+    main()
